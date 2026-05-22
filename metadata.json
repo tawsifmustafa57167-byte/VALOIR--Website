@@ -1,0 +1,6 @@
+{
+  "name": "VALOIR - Luxury Fashion Store",
+  "description": "A premium, modern e-commerce clothing brand experience with curated collections, dynamic filters, seamless shopping cart, and a full administrative dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

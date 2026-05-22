@@ -1,0 +1,113 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "The user document storing profile details and order aggregation stats",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The authentication user identifier matching the auth UID"
+        },
+        "name": {
+          "type": "string",
+          "description": "The full name of the customer"
+        },
+        "email": {
+          "type": "string",
+          "description": "The verified email address of the customer"
+        },
+        "ordersCount": {
+          "type": "integer",
+          "description": "The number of orders placed by this user"
+        },
+        "totalSpent": {
+          "type": "number",
+          "description": "The cumulative expenditure by this user"
+        },
+        "joinDate": {
+          "type": "string",
+          "description": "Human-friendly date string representing when the profile was registered"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "The server-recorded timestamp specifying when this user document was initialized"
+        }
+      },
+      "required": ["id", "name", "email", "ordersCount", "totalSpent", "joinDate"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Full details of a luxury clothing purchase order placed by a customer",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier of the order"
+        },
+        "userId": {
+          "type": "string",
+          "description": "UID of the user who made the order"
+        },
+        "items": {
+          "type": "array",
+          "description": "Array of item maps containing productId, title, price, size, color, quantity, and imageUrl"
+        },
+        "shippingAddress": {
+          "type": "object",
+          "description": "The address object where items will be delivered"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "description": "The checkout payment gateway provider used"
+        },
+        "couponCode": {
+          "type": "string",
+          "description": "Optional active voucher alphanumeric discount code"
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "The aggregate total of items before any markdown or shipping costs"
+        },
+        "shipping": {
+          "type": "number",
+          "description": "Flat rate shipping cost or zero for free courier delivery"
+        },
+        "discount": {
+          "type": "number",
+          "description": "Calculated value subtracted from order sum due to discounts"
+        },
+        "total": {
+          "type": "number",
+          "description": "The final amount charged"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Processing", "Shipped", "Delivered"],
+          "description": "Current processing state transit status"
+        },
+        "date": {
+          "type": "string",
+          "description": "Human-friendly purchase date string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "The server timestamp when the order was lodged"
+        }
+      },
+      "required": ["id", "userId", "items", "shippingAddress", "paymentMethod", "subtotal", "shipping", "discount", "total", "status", "date"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "Saves customer profiles, total transaction values, and metadata"
+    },
+    "orders/{orderId}": {
+      "schema": "Order",
+      "description": "Holds purchase order transactions verified and owned by a user"
+    }
+  }
+}

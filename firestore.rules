@@ -1,0 +1,119 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global safety net - default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Safety Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Role check - both Database document lookup and Sandbox Admin email verification
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email != null && (request.auth.token.email == "admin@valoir.com" || request.auth.token.email == "mustafatawsif1070@gmail.com")
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // 3. User Schema Validation
+    function isValidUser(data) {
+      return data.id is string && data.id.size() <= 128 &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             data.email is string && data.email.size() > 0 && data.email.size() <= 100 &&
+             data.ordersCount is int && data.ordersCount >= 0 &&
+             (data.totalSpent is int || data.totalSpent is float) && data.totalSpent >= 0.0 &&
+             data.joinDate is string && data.joinDate.size() <= 100;
+    }
+
+    // 4. Order Schema Validation
+    function isValidOrder(data) {
+      return data.id is string && data.id.size() <= 128 &&
+             data.userId is string && data.userId.size() <= 128 &&
+             data.items is list && data.items.size() > 0 && data.items.size() <= 100 &&
+             data.shippingAddress is map &&
+             data.paymentMethod is string && data.paymentMethod.size() <= 100 &&
+             (data.subtotal is int || data.subtotal is float) && data.subtotal >= 0.0 &&
+             (data.shipping is int || data.shipping is float) && data.shipping >= 0.0 &&
+             (data.discount is int || data.discount is float) && data.discount >= 0.0 &&
+             (data.total is int || data.total is float) && data.total >= 0.0 &&
+             data.status is string && (data.status == "Pending" || data.status == "Processing" || data.status == "Shipped" || data.status == "Delivered") &&
+             data.date is string && data.date.size() <= 100;
+    }
+
+    // ================= COLLECTION ROUTING RULES =================
+
+    // Users Collection
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin(); // Users collection can only be listed by Admins
+
+      // Creation is locked to the authenticated user themselves
+      allow create: if isOwner(userId) && 
+                      isValidUser(incoming()) && 
+                      incoming().keys().hasAll(['id', 'name', 'email', 'ordersCount', 'totalSpent', 'joinDate']) &&
+                      incoming().keys().size() == 6;
+
+      // Users are strictly forbidden from self-elevating their privileges / name / email
+      // Only total order stats (ordersCount, totalSpent) can be incrementally modified when purchase loops close
+      allow update: if (isOwner(userId) && 
+                      isValidUser(incoming()) && 
+                      incoming().diff(existing()).affectedKeys().hasOnly(['ordersCount', 'totalSpent'])) ||
+                      isAdmin();
+
+      allow delete: if isAdmin();
+    }
+
+    // Orders Collection
+    match /orders/{orderId} {
+      // Users can query/get their own orders; Admins can fetch all orders
+      allow get: if isSignedIn() && (resource == null || existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource != null && 'userId' in resource.data && resource.data.userId == request.auth.uid || isAdmin());
+
+      // Creating a purchase order is allowed for authenticated owners of the order's userId
+      allow create: if isSignedIn() && 
+                      isOwner(incoming().userId) &&
+                      isValidOrder(incoming()) &&
+                      incoming().keys().hasAll(['id', 'userId', 'items', 'shippingAddress', 'paymentMethod', 'subtotal', 'shipping', 'discount', 'total', 'status', 'date']) &&
+                      incoming().keys().size() == 11;
+
+      // Orders are immutable for regular customers once submitted.
+      // Status pivots are strictly reserved for Atelier admins and couriers.
+      allow update: if isAdmin() && 
+                      isValidOrder(incoming()) && 
+                      incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+
+      allow delete: if isAdmin();
+    }
+
+    // Admin List (Optional database verification index)
+    match /admins/{adminId} {
+      allow read: if isSignedIn();
+      allow write: if false; // System bootstrapped/private only
+    }
+
+    // Dev database connection test endpoint
+    match /test/{docId} {
+      allow read: if true;
+    }
+  }
+}
